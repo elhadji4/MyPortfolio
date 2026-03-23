@@ -199,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Check user's 2FA configuration to determine authentication method
       // TOTP (Authenticator App) is the PRIMARY and RECOMMENDED method
       // SMS OTP is used only as a fallback for users without TOTP configured
+      // If no 2FA is configured, skip verification entirely
       const { data: twoFaConfig, error: twoFaError } = await supabase
         .from('user_2fa_secrets')
         .select('method, enabled')
@@ -209,17 +210,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('Error fetching 2FA config:', twoFaError);
       }
 
+      // If 2FA is not configured, not enabled, or table doesn't exist, skip verification
+      if (twoFaError || !twoFaConfig || twoFaConfig.enabled !== true) {
+        console.log('2FA not configured or not enabled - logging in directly');
+        // Reset login attempts on successful login
+        setLoginAttempts(0);
+        localStorage.removeItem('loginAttempts');
+        localStorage.removeItem('lastFailedLogin');
+        setUser(data.user);
+        return { error: null, needsVerification: false };
+      }
+
       // Determine 2FA method with TOTP as priority:
       // 1. If user has TOTP enabled (method='totp' AND enabled=true) -> use TOTP
       // 2. Otherwise -> fallback to SMS OTP
       let method: 'otp' | 'totp' = 'otp';
 
-      if (twoFaConfig?.enabled === true && twoFaConfig?.method === 'totp') {
+      if (twoFaConfig.method === 'totp') {
         method = 'totp';
         console.log('User has TOTP enabled - using Authenticator App verification');
       } else {
         method = 'otp';
-        console.log('User does not have TOTP enabled - using SMS OTP verification');
+        console.log('User has SMS OTP enabled - using SMS OTP verification');
       }
 
       setTwoFactorMethod(method);
