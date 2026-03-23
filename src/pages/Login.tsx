@@ -46,6 +46,9 @@ export default function Login() {
       
       if (needsVerification) {
         setShowVerification(true);
+      } else {
+        // No 2FA required, navigate directly to admin
+        navigate('/admin');
       }
     } catch (err: any) {
       console.error('Login error:', err);
